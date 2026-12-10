@@ -197,9 +197,9 @@ function PickupElement:getDebugParameters()
     return {
         Color = tocolor(202, 3, 252, 255),
         Title = self:getType()..":"..self:getId(),
-        Position = string.format("x: %.2f, y: %.2f, z: %.2f", self:getPosition()),
-        Type = self.type,
-        HiddenInMission = tostring(self:isHiddenInMission())
+        { 'Position', string.format("x: %.2f, y: %.2f, z: %.2f", self:getPosition()) },
+        { 'Type', self.type },
+        { 'HiddenInMission', tostring(self:isHiddenInMission()) }
     }
 end
 

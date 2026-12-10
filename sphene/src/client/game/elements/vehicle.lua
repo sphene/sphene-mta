@@ -625,8 +625,8 @@ function VehicleElement:getDebugParameters()
     return {
         Color = tocolor(247, 92, 92, 255),
         Title = vehicleName.." ("..self:getType()..":"..self:getId()..")",
-        Position = string.format("x: %.2f, y: %.2f, z: %.2f", self:getPosition()),
-        Rotation = string.format("rx: %.2f, ry: %.2f, rz: %.2f", self:getRotation()),
+        { 'Position', string.format("x: %.2f, y: %.2f, z: %.2f", self:getPosition()) },
+        { 'Rotation', string.format("rx: %.2f, ry: %.2f, rz: %.2f", self:getRotation()) },
     }
 end
 

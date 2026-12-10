@@ -754,12 +754,14 @@ function ActorElement:getDebugParameters()
             local debugParams = task:getDebugParameters()
 
             if debugParams then
-                for property, param in pairs(debugParams) do
+                for _, entry in ipairs(debugParams) do
+                    local property, param = entry[1], entry[2]
+
                     if type(param) == 'table' then
                         param = Debug.prettifyTable(param)
                     end
 
-                    primaryTasks = primaryTasks.."\n".."        "..property..": "..param
+                    primaryTasks = primaryTasks.."\n".."        "..property..": "..tostring(param)
                 end
             end
 
@@ -771,12 +773,14 @@ function ActorElement:getDebugParameters()
                 debugParams = subTask:getDebugParameters()
 
                 if debugParams then
-                    for property, param in pairs(debugParams) do
+                    for _, entry in ipairs(debugParams) do
+                        local property, param = entry[1], entry[2]
+
                         if type(param) == 'table' then
                             param = Debug.prettifyTable(param)
                         end
 
-                        primaryTasks = primaryTasks.."\n            "..property..": "..param
+                        primaryTasks = primaryTasks.."\n            "..property..": "..tostring(param)
                     end
                 end
 
@@ -794,12 +798,14 @@ function ActorElement:getDebugParameters()
             local debugParams = task:getDebugParameters()
 
             if debugParams then
-                for property, param in pairs(debugParams) do
+                for _, entry in ipairs(debugParams) do
+                    local property, param = entry[1], entry[2]
+
                     if type(param) == 'table' then
                         param = Debug.prettifyTable(param)
                     end
 
-                    secondaryTasks = secondaryTasks.."\n".."        "..property..": "..param
+                    secondaryTasks = secondaryTasks.."\n".."        "..property..": "..tostring(param)
                 end
             end
         end
@@ -808,10 +814,10 @@ function ActorElement:getDebugParameters()
     return {
         Color = tocolor(95, 247, 92, 255),
         Title = self:getType().." ("..self:getId()..")",
-        PrimaryTasks = primaryTasks ~= "" and primaryTasks or nil,
-        SecondaryTasks = secondaryTasks ~= "" and secondaryTasks or nil,
-        Position = string.format("x: %.2f, y: %.2f, z: %.2f", self:getPosition()),
-        Rotation = string.format("rx: %.2f, ry: %.2f, rz: %.2f", self:getRotation()),
+        { 'Position', string.format("x: %.2f, y: %.2f, z: %.2f", self:getPosition()) },
+        { 'Rotation', string.format("rx: %.2f, ry: %.2f, rz: %.2f", self:getRotation()) },
+        { 'PrimaryTasks', primaryTasks ~= "" and primaryTasks or nil },
+        { 'SecondaryTasks', secondaryTasks ~= "" and secondaryTasks or nil },
     }
 end
 

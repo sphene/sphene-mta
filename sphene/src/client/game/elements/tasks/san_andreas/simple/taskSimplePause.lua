@@ -37,10 +37,10 @@ end
 
 function TaskSimplePause:getDebugParameters()
     return {
-        Time = tostring(self.time),
-        TimeLeft = tostring(
+        { 'Time', tostring(self.time) },
+        { 'TimeLeft', tostring(
             self.startTick and math.max(0, self.time - (getTickCount() - self.startTick)) or self.time
-        ),
+        ) },
     }
 end
 

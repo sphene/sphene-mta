@@ -43,10 +43,10 @@ function TaskSimpleDuck:getDebugParameters()
     local ped = self:getPed()
 
     return {
-        Ped = tostring(ped:getId() or 'UNKNOWN'),
-        TotalTimeMs = tostring(self.timeInMs),
-        EndTime = tostring(self.endTime),
-        TimeLeft = tostring(math.max(0, self.endTime - getTickCount()))
+        { 'Ped', tostring(ped:getId() or 'UNKNOWN') },
+        { 'TotalTimeMs', tostring(self.timeInMs) },
+        { 'EndTime', tostring(self.endTime) },
+        { 'TimeLeft', tostring(math.max(0, self.endTime - getTickCount())) }
     }
 end
 

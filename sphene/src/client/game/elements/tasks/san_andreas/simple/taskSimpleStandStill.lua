@@ -57,10 +57,10 @@ end
 
 function TaskSimpleStandStill:getDebugParameters()
     return {
-        Time = tostring(self.time),
-        Looped = tostring(self.looped),
-        UseAnimIdleStance = tostring(self.useAnimIdleStance),
-        BlendDelta = string.format("%.2f", self.blendDelta),
+        { 'Time', tostring(self.time) },
+        { 'Looped', tostring(self.looped) },
+        { 'UseAnimIdleStance', tostring(self.useAnimIdleStance) },
+        { 'BlendDelta', string.format("%.2f", self.blendDelta) },
     }
 end
 

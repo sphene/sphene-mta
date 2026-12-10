@@ -246,13 +246,13 @@ function MarkerElement:getDebugParameters()
     return {
         Color = tocolor(3, 202, 252, 255),
         Title = self:getType()..":"..self:getId(),
-        Position = string.format("x: %.2f, y: %.2f, z: %.2f", self:getPosition()),
-        Rotation = string.format("rx: %.2f, ry: %.2f, rz: %.2f", self:getRotation()),
-        Marker_Color = string.format("r: %d, g: %d, b: %d", self.color[1], self.color[2], self.color[3]),
-        Alpha = self:getAlpha(),
-        Type = self.type,
-        Size = self.size,
-        HiddenInMission = tostring(self:isHiddenInMission())
+        { 'Position', string.format("x: %.2f, y: %.2f, z: %.2f", self:getPosition()) },
+        { 'Rotation', string.format("rx: %.2f, ry: %.2f, rz: %.2f", self:getRotation()) },
+        { 'Marker_Color', string.format("r: %d, g: %d, b: %d", self.color[1], self.color[2], self.color[3]) },
+        { 'Alpha', self:getAlpha() },
+        { 'Type', self.type },
+        { 'Size', self.size },
+        { 'HiddenInMission', tostring(self:isHiddenInMission()) }
     }
 end
 
