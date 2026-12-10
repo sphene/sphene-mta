@@ -140,8 +140,6 @@ function Benchmark.instructionsTest()
 
         thread:sleep(-1)
 
-        removeEventHandler("onClientRender", getRootElement(resourceRoot), Thread.run)
-
         timer = setTimer(function()
             Overlay.triggerEvent("onBenchmarkStateChange", {
                 state = 0,
@@ -177,8 +175,6 @@ function Benchmark.instructionsTest()
                 Script.stop()
                 Thread.threadTable = false
                 Thread.currentThread = nil
-
-                addEventHandler("onClientRender", getRootElement(resourceRoot), Thread.run)
 
                 benchmarkScores['scmInstructions'] = math.floor(totalInstructions / totalTimesRun) * 0.3
 
