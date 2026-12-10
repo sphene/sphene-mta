@@ -110,9 +110,8 @@ function Thread:create(position, isMission, originalThread)
                 mt.counter = 0
 
                 mt.lastExecutionTime = (_os_clock() - startTick) * 1000
-                Thread.yield()
-
                 FrameElement.endFrame(mt)
+                Thread.yield()
 
                 startTick = _os_clock()
             end
@@ -262,10 +261,7 @@ function Thread.run()
         local coroutineStatus = _coroutine_status(threadPointer)
 
         if (isSleeping) then
-            if (_getTickCount() > thread.sleepEndTick
-                and thread.sleepEndTick ~= -1) then
-                thread.sleeping = false
-            end
+            isSleeping = thread:isSleeping()
         end
 
         if (coroutineStatus ~= "dead") then
@@ -345,8 +341,8 @@ function Thread:yield()
 end
 
 function Thread:isSleeping()
-    if (_getTickCount() > self.sleepEndTick
-        and self.sleepEndTick ~= -1) then
+    if (self.sleeping and self.sleepEndTick ~= -1
+        and _getTickCount() >= self.sleepEndTick) then
         self.sleeping = false
     end
 

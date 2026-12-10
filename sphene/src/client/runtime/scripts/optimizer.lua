@@ -3,6 +3,8 @@
 -----------------------------------
 
 local _firstSetup = false
+local COMPILE_BATCH_SIZE = 128
+local _utf8_byte = utf8.byte
 
 -----------------------------------
 -- * Variables
@@ -33,6 +35,43 @@ function Optimizer.optimize(stream, optimizedScript, startOffset, endOffset)
     local ifStatementOpcodesHandled = 0
     local ifStatementOpcodes = 0
     local debugEnabled = (config('debug') == 1 or config('debug') == 'true')
+
+    local pending = {}
+    local sources = {}
+
+    local function compilePending()
+        if (#pending == 0) then
+            return true
+        end
+
+        local chunk = loadstring("return {\n"..table.concat(sources, ",\n").."\n}")
+        local calls = chunk and chunk()
+
+        for i = 1, #pending do
+            local entry = pending[i]
+            local call, err
+
+            if (calls) then
+                call = calls[i]
+            else
+                call, err = loadstring(entry.code)
+            end
+
+            if (call == nil) then
+                stream:setPos(entry.position)
+                Logger.error('OPTIMIZER', 'Error: {}', err)
+                Logger.error('OPTIMIZER', '{}opcodes[{}]({}}){}', entry.prefix, entry.opcode.opcode, entry.parameters, entry.suffix)
+                return false
+            end
+
+            entry.opcode.call = call
+            optimizedScript[entry.offset + 1] = entry.opcode
+        end
+
+        pending = {}
+        sources = {}
+        return true
+    end
 
     if (not _firstSetup) then
         for i=1, 0xFFFF do
@@ -87,7 +126,6 @@ function Optimizer.optimize(stream, optimizedScript, startOffset, endOffset)
         local suffix = ""
 
         local parameters = ""
-        local debugParameters = ""
         local assignment = false
 
         if(opcode and opcode.opcode) then
@@ -117,7 +155,6 @@ function Optimizer.optimize(stream, optimizedScript, startOffset, endOffset)
 
                 if (i > 1) then
                     parameters = parameters..", "
-                    debugParameters = debugParameters..", "
                 end
 
                 if (type(param.value) == 'string') then
@@ -138,7 +175,6 @@ function Optimizer.optimize(stream, optimizedScript, startOffset, endOffset)
                         end
 
                         parameters = parameters.."globalVars["..param.value.pointer.."] or 0"
-                        debugParameters = debugParameters.."globalVars["..param.value.pointer.."] or 0"
                     elseif ((param.value.type or -1) == 1) then
                         if (param.assignment) then
                             if prefix == "" then
@@ -151,7 +187,6 @@ function Optimizer.optimize(stream, optimizedScript, startOffset, endOffset)
                         end
 
                         parameters = parameters.."Thread.currentThread.localVars["..param.value.pointer.."] or 0"
-                        debugParameters = debugParameters.."Thread.currentThread.localVars["..param.value.pointer.."] or 0"
                     end
                 elseif (type(param.value) == "table" and param.value.index ~= nil) then
                     local indexParam = ""
@@ -188,7 +223,6 @@ function Optimizer.optimize(stream, optimizedScript, startOffset, endOffset)
                         end
 
                         parameters = parameters.."globalVars["..(param.value.offset / 4).." + ("..indexParam..")] or 0"
-                        debugParameters = debugParameters.."globalVars["..(param.value.offset / 4).." + ("..indexParam..")] or 0"
                     elseif ((param.value.type or -1) == 1) then
                         if (param.assignment) then
                             if prefix == "" then
@@ -201,15 +235,12 @@ function Optimizer.optimize(stream, optimizedScript, startOffset, endOffset)
                         end
 
                         parameters = parameters.."Thread.currentThread.localVars["..param.value.offset.." + ("..indexParam..")] or 0"
-                        debugParameters = debugParameters.."Thread.currentThread.localVars["..param.value.offset.." + ("..indexParam..")] or 0"
                     end
                 else
                     if (type(param.value) == "string") then
                         parameters = parameters..'"'..param.value..'"'
-                        debugParameters = debugParameters..'"'..param.value..'"'
                     elseif (type(param.value) == "number") then
                         parameters = parameters..param.value
-                        debugParameters = debugParameters..param.value
                     end
                 end
 
@@ -237,32 +268,38 @@ function Optimizer.optimize(stream, optimizedScript, startOffset, endOffset)
                 prefix = prefix.." not "
             end
 
-            opcode.call, _error = loadstring(prefix.."opcode"..opcode.opcode.."("..parameters..")"..suffix)
-
-            if (opcode.call == nil) then
-                Logger.error('OPTIMIZER', 'Error: {}', _error)
-                Logger.error('OPTIMIZER', '{}opcodes[{}]({}}){}', prefix, opcode.opcode, parameters, suffix)
-
-                return false
-            end
-
             if (debugEnabled) then
                 opcode.debug = {
                     offset = offset,
                     actualOffset = offset + mainOffset,
                     example = opcodeData[opcode.opcode].example,
                     paramString = function()
-                        return loadstring("return { "..debugParameters.." }")()
+                        return loadstring("return { "..parameters.." }")()
                     end,
                     paramsData = debugParamsData,
                 }
             end
 
             opcode.nextOffset = startOffset + stream:getPos()
-            optimizedScript[offset + 1] = opcode
+            local code = prefix.."opcode"..opcode.opcode.."("..parameters..")"..suffix
+
+            pending[#pending + 1] = {
+                opcode = opcode, code = code, offset = offset, position = stream:getPos(),
+                prefix = prefix, parameters = parameters, suffix = suffix
+            }
+
+            sources[#sources + 1] = "function()\n"..code.."\nend"
+
+            if #pending >= COMPILE_BATCH_SIZE and not compilePending() then
+                return false
+            end
         end
 
         Loader.yieldIfRequired()
+    end
+
+    if not compilePending() then
+        return false
     end
 
     Logger.info('OPTIMIZER', 'Optimization done!')
@@ -409,7 +446,7 @@ function Optimizer.parseOpcode(stream)
                 params[#params + 1] = {
                     ["type"] = dataType,
                     ["value"] = param,
-                    ['assignment'] = parameters[i] and parameters[i] or false
+                    ['assignment'] = parameters[i]
                 }
 
                 dataType = stream:readByte()
@@ -431,7 +468,7 @@ function Optimizer.parseOpcode(stream)
                 params[#params + 1] = {
                     ["type"] = dataType,
                     ["value"] = param,
-                    ['assignment'] = parameters[i] and parameters[i] or false
+                    ['assignment'] = parameters[i]
                 }
             end
         end

@@ -122,9 +122,9 @@ Opcode.register(0x08d4, SanAndreasOpcodeMenu.create, 9, '${9} = create_menu ${1}
 -- INI: 08D6=3,set_panel %1d% column %2h% alignment %3h%
 Opcode.register(0x08d6, SanAndreasOpcodeMenu.setColumnOrientation, 3, 'set_menu_column_orientation ${1} ${2} ${3}', {false, false, false})
 -- INI: 08D7=2,%2d% = panel %1d% active_row
-Opcode.register(0x08d7, SanAndreasOpcodeMenu.getItemSelected, 2, '${1} = get_menu_item_selected ${2}', {true, false})
+Opcode.register(0x08d7, SanAndreasOpcodeMenu.getItemSelected, 2, '${2} = get_menu_item_selected ${1}', {false, true})
 -- INI: 08D8=2,%2d% = panel %1d% selected_row
-Opcode.register(0x08d8, SanAndreasOpcodeMenu.getItemAccepted, 2, '${1} = get_menu_item_accepted ${2}', {true, false})
+Opcode.register(0x08d8, SanAndreasOpcodeMenu.getItemAccepted, 2, '${2} = get_menu_item_accepted ${1}', {false, true})
 -- INI: 08D9=3,set_panel %1d% row %2d% enable %3h%
 Opcode.register(0x08d9, SanAndreasOpcodeMenu.activateItem, 3, 'activate_menu_item ${1} ${2} ${3}', {false, false, false})
 -- INI: 08DA=1,remove_panel %1d%
