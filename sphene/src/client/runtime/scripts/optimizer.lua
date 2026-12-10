@@ -3,6 +3,7 @@
 -----------------------------------
 
 local _firstSetup = false
+local COMPILE_BATCH_SIZE = 128
 
 -----------------------------------
 -- * Variables
@@ -33,6 +34,43 @@ function Optimizer.optimize(stream, optimizedScript, startOffset, endOffset)
     local ifStatementOpcodesHandled = 0
     local ifStatementOpcodes = 0
     local debugEnabled = (config('debug') == 1 or config('debug') == 'true')
+
+    local pending = {}
+    local sources = {}
+
+    local function compilePending()
+        if (#pending == 0) then
+            return true
+        end
+
+        local chunk = loadstring("return {\n"..table.concat(sources, ",\n").."\n}")
+        local calls = chunk and chunk()
+
+        for i = 1, #pending do
+            local entry = pending[i]
+            local call, err
+
+            if (calls) then
+                call = calls[i]
+            else
+                call, err = loadstring(entry.code)
+            end
+
+            if (call == nil) then
+                stream:setPos(entry.position)
+                Logger.error('OPTIMIZER', 'Error: {}', err)
+                Logger.error('OPTIMIZER', '{}opcodes[{}]({}}){}', entry.prefix, entry.opcode.opcode, entry.parameters, entry.suffix)
+                return false
+            end
+
+            entry.opcode.call = call
+            optimizedScript[entry.offset + 1] = entry.opcode
+        end
+
+        pending = {}
+        sources = {}
+        return true
+    end
 
     if (not _firstSetup) then
         for i=1, 0xFFFF do
@@ -81,14 +119,12 @@ function Optimizer.optimize(stream, optimizedScript, startOffset, endOffset)
         end
 
         local opcode = Optimizer.parseOpcode(stream)
-
         local debugParamsData = {}
 
         local prefix = ""
         local suffix = ""
 
         local parameters = ""
-        local debugParameters = ""
         local assignment = false
 
         if(opcode and opcode.opcode) then
@@ -118,7 +154,6 @@ function Optimizer.optimize(stream, optimizedScript, startOffset, endOffset)
 
                 if (i > 1) then
                     parameters = parameters..", "
-                    debugParameters = debugParameters..", "
                 end
 
                 if (type(param.value) == 'string') then
@@ -129,41 +164,39 @@ function Optimizer.optimize(stream, optimizedScript, startOffset, endOffset)
                 if (type(param.value) == "table" and param.value.pointer ~= nil) then
                     if ((param.value.type or -1) == 0) then
                         if (param.assignment) then
-                            prefix = "globalVars["..param.value.pointer.."] = "
-                            suffix = ""
+                            if prefix == "" then
+                                prefix = "globalVars["..param.value.pointer.."]".." "
+                            else
+                                prefix = prefix..", globalVars["..param.value.pointer.."]".." "
+                            end
 
                             assignment = "globalVars["..param.value.pointer.."]"
-
-                            parameters = parameters.."{ value=globalVars["..param.value.pointer.."] or 0, pointer="..param.value.pointer..", type=0 }"
-                            debugParameters = debugParameters.."globalVars["..param.value.pointer.."] or 0"
-                        else
-                            parameters = parameters.."globalVars["..param.value.pointer.."] or 0"
-                            debugParameters = debugParameters.."globalVars["..param.value.pointer.."] or 0"
                         end
+
+                        parameters = parameters.."globalVars["..param.value.pointer.."] or 0"
                     elseif ((param.value.type or -1) == 1) then
                         if (param.assignment) then
-                            prefix = "Thread.currentThread:setLocalVar("..param.value.pointer..", "
-                            suffix = ")"
+                            if prefix == "" then
+                                prefix = "Thread.currentThread.localVars["..param.value.pointer.."] "
+                            else
+                                prefix = prefix..", Thread.currentThread.localVars["..param.value.pointer.."] "
+                            end
 
-                            assignment = "Thread.currentThread:getLocalVar("..param.value.pointer..")"
-
-                            parameters = parameters.."{ value=Thread.currentThread:getLocalVar("..param.value.pointer.."), pointer="..param.value.pointer..", type=1 }"
-                            debugParameters = debugParameters.."Thread.currentThread:getLocalVar("..param.value.pointer..")"
-                        else
-                            parameters = parameters.."Thread.currentThread:getLocalVar("..param.value.pointer..")"
-                            debugParameters = debugParameters.."Thread.currentThread:getLocalVar("..param.value.pointer..")"
+                            assignment = "Thread.currentThread.localVars["..param.value.pointer.."] or 0"
                         end
+
+                        parameters = parameters.."Thread.currentThread.localVars["..param.value.pointer.."] or 0"
                     end
                 elseif (type(param.value) == "table" and param.value.index ~= nil) then
                     local indexParam = ""
 
                     if (param.value.flags >= 0 and param.value.flags <= 0x3) then
                         if (param.value.flags == 0 or param.value.flags == 1) then
-                            indexParam = "Thread.currentThread:getLocalVar("..param.value.index..")"
+                            indexParam = "Thread.currentThread.localVars["..param.value.index.."] or 0"
                         elseif (param.value.flags == 2) then
-                            indexParam = "Thread.currentThread:getLocalVar("..param.value.index..") * 2"
+                            indexParam = "(Thread.currentThread.localVars["..param.value.index.."] or 0) * 2"
                         elseif (param.value.flags == 3) then
-                            indexParam = "Thread.currentThread:getLocalVar("..param.value.index..") * 4"
+                            indexParam = "(Thread.currentThread.localVars["..param.value.index.."] or 0) * 4"
                         end
                     elseif (param.value.flags >= 0x80 and param.value.flags <= 0x83) then
                         if (param.value.flags == 0x80 or param.value.flags == 0x81) then
@@ -179,38 +212,34 @@ function Optimizer.optimize(stream, optimizedScript, startOffset, endOffset)
 
                     if ((param.value.type or -1) == 0) then
                         if (param.assignment) then
-                            prefix = "globalVars["..(param.value.offset / 4).." + ("..indexParam..")] = "
-                            suffix = ""
+                            if prefix == "" then
+                                prefix = "globalVars["..(param.value.offset / 4).." + ("..indexParam..")]".." "
+                            else
+                                prefix = prefix..", globalVars["..(param.value.offset / 4).." + ("..indexParam..")]".." "
+                            end
 
                             assignment = "globalVars["..(param.value.offset / 4).." + ("..indexParam..")]"
-
-                            parameters = parameters.."{ value=globalVars["..(param.value.offset / 4).." + ("..indexParam..")] or 0, pointer=("..(param.value.offset / 4).." + ("..indexParam..")), type=0 }"
-                            debugParameters = debugParameters.."globalVars["..(param.value.offset / 4).." + ("..indexParam..")] or 0"
-                        else
-                            parameters = parameters.."globalVars["..(param.value.offset / 4).." + ("..indexParam..")] or 0"
-                            debugParameters = debugParameters.."globalVars["..(param.value.offset / 4).." + ("..indexParam..")] or 0"
                         end
+
+                        parameters = parameters.."globalVars["..(param.value.offset / 4).." + ("..indexParam..")] or 0"
                     elseif ((param.value.type or -1) == 1) then
                         if (param.assignment) then
-                            prefix = "Thread.currentThread:setLocalVar("..param.value.offset.." + ("..indexParam.."), "
-                            suffix = ")"
+                            if prefix == "" then
+                                prefix = "Thread.currentThread.localVars["..param.value.offset.." + ("..indexParam..")] "
+                            else
+                                prefix = prefix..", Thread.currentThread.localVars["..param.value.offset.." + ("..indexParam..")] "
+                            end
 
-                            assignment = "Thread.currentThread:getLocalVar("..param.value.offset.." + ("..indexParam.."))"
-
-                            parameters = parameters.."{ value=Thread.currentThread:getLocalVar("..param.value.offset.." + ("..indexParam..")), pointer=("..param.value.offset.." + ("..indexParam..")), type=1 }"
-                            debugParameters = debugParameters.."Thread.currentThread:getLocalVar("..param.value.offset.." + ("..indexParam.."))"
-                        else
-                            parameters = parameters.."Thread.currentThread:getLocalVar("..param.value.offset.." + ("..indexParam.."))"
-                            debugParameters = debugParameters.."Thread.currentThread:getLocalVar("..param.value.offset.." + ("..indexParam.."))"
+                            assignment = "Thread.currentThread.localVars["..param.value.offset.." + ("..indexParam..")] or 0"
                         end
+
+                        parameters = parameters.."Thread.currentThread.localVars["..param.value.offset.." + ("..indexParam..")] or 0"
                     end
                 else
                     if (type(param.value) == "string") then
                         parameters = parameters..'"'..param.value..'"'
-                        debugParameters = debugParameters..'"'..param.value..'"'
                     elseif (type(param.value) == "number") then
                         parameters = parameters..param.value
-                        debugParameters = debugParameters..param.value
                     end
                 end
 
@@ -220,6 +249,8 @@ function Optimizer.optimize(stream, optimizedScript, startOffset, endOffset)
 
             if (prefix == "" and not insideIf) then
                 prefix = "return "
+            elseif prefix ~= "" then
+                prefix = prefix.." = "
             end
 
             if (insideIf and opcode.opcode ~= 0x00d6) then
@@ -236,32 +267,38 @@ function Optimizer.optimize(stream, optimizedScript, startOffset, endOffset)
                 prefix = prefix.." not "
             end
 
-            opcode.call, _error = loadstring(prefix.."opcode"..opcode.opcode.."("..parameters..")"..suffix)
-
-            if (opcode.call == nil) then
-                Logger.error('OPTIMIZER', 'Error: {}', _error)
-                Logger.error('OPTIMIZER', '{}opcodes[{}]({}}){}', prefix, opcode.opcode, parameters, suffix)
-
-                return false
-            end
-
             if (debugEnabled) then
                 opcode.debug = {
                     offset = offset,
                     actualOffset = offset + mainOffset,
                     example = opcodeData[opcode.opcode].example,
                     paramString = function()
-                        return loadstring("return { "..debugParameters.." }")()
+                        return loadstring("return { "..parameters.." }")()
                     end,
                     paramsData = debugParamsData,
                 }
             end
 
             opcode.nextOffset = startOffset + stream:getPos()
-            optimizedScript[offset + 1] = opcode
+            local code = prefix.."opcode"..opcode.opcode.."("..parameters..")"..suffix
+
+            pending[#pending + 1] = {
+                opcode = opcode, code = code, offset = offset, position = stream:getPos(),
+                prefix = prefix, parameters = parameters, suffix = suffix
+            }
+
+            sources[#sources + 1] = "function()\n"..code.."\nend"
+
+            if #pending >= COMPILE_BATCH_SIZE and not compilePending() then
+                return false
+            end
         end
 
         Loader.yieldIfRequired()
+    end
+
+    if not compilePending() then
+        return false
     end
 
     Logger.info('OPTIMIZER', 'Optimization done!')
@@ -390,19 +427,8 @@ function Optimizer.parseOpcode(stream)
     end
 
     if (opcodeData[opcode] ~= nil) then
-        local example = opcodeData[opcode].example
-
-        local resultIndex = example:match("^ *%%([0-9]+)[a-z]+%% */=")
-            or example:match("^ *%%([0-9]+)[a-z]+%% *%+=")
-            or example:match("^ *%%([0-9]+)[a-z]+%% *%-=")
-            or example:match("^ *%%([0-9]+)[a-z]+%% *%*=")
-            or example:match("^ *%%([0-9]+)[a-z]+%% *=[^=]")
-
-        if (opcode == 0x07D3 or opcode == 0x0884) then
-            resultIndex = nil
-        end
-
         local parameterCount = opcodeData[opcode]["parameterCount"]
+        local parameters = opcodeData[opcode]["parameters"] or {}
 
         if (parameterCount == -1) then
             local dataType = stream:readByte()
@@ -419,7 +445,7 @@ function Optimizer.parseOpcode(stream)
                 params[#params + 1] = {
                     ["type"] = dataType,
                     ["value"] = param,
-                    ['assignment'] = (resultIndex ~= nil and i == tonumber(resultIndex))
+                    ['assignment'] = parameters[i]
                 }
 
                 dataType = stream:readByte()
@@ -441,7 +467,7 @@ function Optimizer.parseOpcode(stream)
                 params[#params + 1] = {
                     ["type"] = dataType,
                     ["value"] = param,
-                    ['assignment'] = (resultIndex ~= nil and i == tonumber(resultIndex))
+                    ['assignment'] = parameters[i]
                 }
             end
         end

@@ -162,11 +162,11 @@ function TaskSimpleGoToPoint:getDebugParameters()
     local ped = self:getPed()
 
     return {
-        Ped = tostring(ped:getId() or 'UNKNOWN'),
-        Position = string.format("x: %.2f, y: %.2f, z: %.2f", self.x, self.y, self.z),
-        MoveState = tostring(self.moveState),
-        Radius = string.format("%.2f", self.radius),
-        Distance = string.format("%.2f", ped:distanceTo(self.x, self.y, self.z))
+        { 'Ped', tostring(ped:getId() or 'UNKNOWN') },
+        { 'Position', string.format("x: %.2f, y: %.2f, z: %.2f", self.x, self.y, self.z) },
+        { 'MoveState', tostring(self.moveState) },
+        { 'Radius', string.format("%.2f", self.radius) },
+        { 'Distance', string.format("%.2f", ped:distanceTo(self.x, self.y, self.z)) }
     }
 end
 

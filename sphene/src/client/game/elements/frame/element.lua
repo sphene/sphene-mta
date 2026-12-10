@@ -32,7 +32,6 @@ function FrameElement.endFrame(thread)
             thread.frameElements[key] = nil
         else
             element.drawn = false
-            element.element:setDimension(65534)
         end
     end
 end

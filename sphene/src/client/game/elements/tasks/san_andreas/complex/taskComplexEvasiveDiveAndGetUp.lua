@@ -58,8 +58,8 @@ end
 
 function TaskComplexEvasiveDiveAndGetUp:getDebugParameters()
     return {
-        Direction = string.format("x: %.2f, y: %.2f", self.directionX, self.directionY),
-        TimeOnGround = tostring(self.timeOnGround),
+        { 'Direction', string.format("x: %.2f, y: %.2f", self.directionX, self.directionY) },
+        { 'TimeOnGround', tostring(self.timeOnGround) },
     }
 end
 
