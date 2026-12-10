@@ -77,7 +77,7 @@ function TaskHandler.sendTaskAndYield(callback, task, timeout, ...)
         Thread.yield()
     end
 
-    if ((getTickCount() < (tick + timeout))) then
+    if ((getTickCount() >= (tick + timeout))) then
         Logger.error('TASK HANDLER', 'Task {} timed out! Pausing all threads.', taskId)
         Core.stop()
     end
