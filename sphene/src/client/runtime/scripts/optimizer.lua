@@ -4,7 +4,6 @@
 
 local _firstSetup = false
 local COMPILE_BATCH_SIZE = 128
-local _utf8_byte = utf8.byte
 
 -----------------------------------
 -- * Variables
